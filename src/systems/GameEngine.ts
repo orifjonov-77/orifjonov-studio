@@ -248,12 +248,15 @@ export class GameEngine {
     const camMode = CAMERA_MODES[this.cameraModeIdx];
     const speedRatio = Math.min(1, telemetry.speedKmh / 220);
 
+    const isMobile = window.innerWidth < 820;
+    const baseFov = isMobile ? 68 : 60;
+
     if (camMode === 'hood') {
       const hoodPos = pos.clone().addScaledVector(fwd, spec.length * 0.18).add(new THREE.Vector3(0, spec.height * 0.92, 0));
       const look = hoodPos.clone().addScaledVector(fwd, 25);
       this.worldCamera.position.copy(hoodPos);
       this.worldCamera.lookAt(look);
-      this.worldCamera.fov = 66 + speedRatio * 12;
+      this.worldCamera.fov = (isMobile ? 74 : 66) + speedRatio * 12;
     } else if (camMode === 'cockpit') {
       // Left-hand drive seat
       const eyePos = pos
@@ -264,18 +267,18 @@ export class GameEngine {
       const look = eyePos.clone().addScaledVector(fwd, 24).add(new THREE.Vector3(0, -0.35, 0));
       this.worldCamera.position.copy(eyePos);
       this.worldCamera.lookAt(look);
-      this.worldCamera.fov = 72 + speedRatio * 8;
+      this.worldCamera.fov = (isMobile ? 78 : 72) + speedRatio * 8;
     } else if (camMode === 'cinematic') {
       const ang = this.elapsedTime * 0.45;
       const targetCam = pos.clone().add(new THREE.Vector3(Math.sin(ang) * 7.5, 2.6, Math.cos(ang) * 7.5));
       this.camPosSmooth.lerp(targetCam, Math.min(1, 5 * dt));
       this.worldCamera.position.copy(this.camPosSmooth);
       this.worldCamera.lookAt(pos.x, pos.y + 0.9, pos.z);
-      this.worldCamera.fov = 52;
+      this.worldCamera.fov = isMobile ? 58 : 52;
     } else {
       // Chase / Far Chase
-      const dist = camMode === 'far_chase' ? 8.8 : 6.1;
-      const height = camMode === 'far_chase' ? 3.2 : 2.35;
+      const dist = (camMode === 'far_chase' ? 8.8 : 6.3) * (isMobile ? 1.15 : 1.0);
+      const height = (camMode === 'far_chase' ? 3.2 : 2.45) * (isMobile ? 1.12 : 1.0);
       const desired = pos.clone().addScaledVector(fwd, -(dist + speedRatio * 1.4)).add(new THREE.Vector3(0, height, 0));
       this.camPosSmooth.lerp(desired, Math.min(1, 7.5 * dt));
 
@@ -289,7 +292,7 @@ export class GameEngine {
         this.camShake *= Math.exp(-8 * dt);
       }
       this.worldCamera.lookAt(this.camLookSmooth);
-      this.worldCamera.fov = 60 + speedRatio * 15;
+      this.worldCamera.fov = baseFov + speedRatio * 15;
     }
 
     this.worldCamera.updateProjectionMatrix();

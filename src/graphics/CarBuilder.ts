@@ -252,19 +252,21 @@ export class CarBuilder {
     const cabinRearZ = hoodEndZ - L * spec.cabinLengthRatio;
 
     // Materials
-    const metalness = custom.paintFinish === 'metallic' ? 0.68 : custom.paintFinish === 'gloss' ? 0.25 : 0.08;
-    const roughness = custom.paintFinish === 'metallic' ? 0.24 : custom.paintFinish === 'gloss' ? 0.14 : 0.72;
+    const metalness = custom.paintFinish === 'metallic' ? 0.78 : custom.paintFinish === 'gloss' ? 0.35 : 0.04;
+    const roughness = custom.paintFinish === 'metallic' ? 0.18 : custom.paintFinish === 'gloss' ? 0.10 : 0.68;
 
-    const paintMat = new THREE.MeshStandardMaterial({
+    const paintMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(custom.color),
       metalness,
       roughness,
+      clearcoat: custom.paintFinish !== 'matte' ? 0.85 : 0.05,
+      clearcoatRoughness: 0.12,
     });
 
     const trimDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x17191f,
-      metalness: 0.2,
-      roughness: 0.75,
+      color: 0x12141a,
+      metalness: 0.35,
+      roughness: 0.65,
     });
 
     const chromeMat = new THREE.MeshStandardMaterial({

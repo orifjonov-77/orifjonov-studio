@@ -102,6 +102,9 @@ export class UIManager {
           </div>
 
           <div class="selected-car-card pointer-auto">
+            <div style="width:100%;height:130px;border-radius:10px;overflow:hidden;background:#0f1118;display:flex;align-items:center;justify-content:center;margin-bottom:10px;border:1px solid rgba(255,255,255,0.06);">
+              <img src="/cars/${car.id}.svg" alt="${car.name}" style="width:100%;height:100%;object-fit:cover;"/>
+            </div>
             <div class="badge">${car.brand.toUpperCase()} • ${car.year}</div>
             <h3>${car.name}</h3>
             <p style="margin:0;font-size:12px;color:var(--muted)">${car.description}</p>
@@ -191,6 +194,9 @@ export class UIManager {
                   const selected = this.engine.saveData.selectedCarId === c.id;
                   return `
                     <div class="card-item ${selected ? 'active' : ''}">
+                      <div style="width:100%;height:130px;border-radius:10px;overflow:hidden;background:#0f1118;display:flex;align-items:center;justify-content:center;margin-bottom:8px;border:1px solid rgba(255,255,255,0.06);">
+                        <img src="/cars/${c.id}.svg" alt="${c.name}" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'"/>
+                      </div>
                       <div>
                         <div style="display:flex;justify-content:space-between;align-items:center;">
                           <span class="badge ${owned ? 'owned' : ''}">${owned ? (selected ? 'TANLANGAN' : 'SOTIB OLINGAN') : this.formatMoney(c.price)}</span>
