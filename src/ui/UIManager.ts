@@ -24,9 +24,10 @@ const COLOR_PRESETS = [
 export class UIManager {
   private root: HTMLElement;
   private engine: GameEngine;
-  private modal: 'none' | 'play' | 'cars' | 'missions' | 'settings' | 'exit' | 'pause' = 'none';
+  private modal: 'none' | 'play' | 'cars' | 'missions' | 'settings' | 'exit' | 'pause' | 'install' = 'none';
   private carsFilter: 'all' | CarBrandGroup = 'all';
   private garageTab: 'cars' | 'paint' | 'tuning' | 'style' = 'cars';
+  private deferredPrompt: any = null;
 
   // Cached HUD elements for 60fps updates
   private hudRefs: {
@@ -50,6 +51,12 @@ export class UIManager {
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
     this.engine = engine;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredPrompt = e;
+      this.render();
+    });
   }
 
   render(): void {
@@ -89,6 +96,9 @@ export class UIManager {
             <span>BALANS:</span>
             <span class="cash">${this.formatMoney(this.engine.saveData.money)}</span>
           </div>
+          <button class="action-btn" style="width:auto;padding:9px 16px;background:linear-gradient(135deg, #10b981, #059669);display:flex;align-items:center;gap:6px;" data-install-app>
+            <span>📱</span><span>YUKLAB OLISH (ILOVA)</span>
+          </button>
         </div>
 
         <div class="menu-body">
@@ -305,6 +315,43 @@ export class UIManager {
       `;
     }
 
+    if (this.modal === 'install') {
+      return `
+        <div class="modal-backdrop">
+          <div class="modal-panel" style="width:min(520px,94vw);text-align:center;">
+            <div class="panel-header">
+              <h2>ILOVA SIFATIDA O‘RNATISH</h2>
+              <button class="close-btn" data-close-modal>✕</button>
+            </div>
+            <div class="panel-scroll" style="display:flex;flex-direction:column;gap:14px;text-align:left;">
+              <div style="display:flex;align-items:center;gap:14px;background:rgba(255,255,255,0.04);padding:12px;border-radius:12px;">
+                <img src="/cars/gentra.svg" style="width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid rgba(255,255,255,0.1);"/>
+                <div>
+                  <h3 style="margin:0 0 4px;">Uzbekistan Drive: Auto Legends</h3>
+                  <span style="font-size:12px;color:var(--muted)">Hajmi: ~2 MB • Offline ishlaydi • Reklamasiz</span>
+                </div>
+              </div>
+              <p style="margin:0;font-size:13px;line-height:1.5;color:#e2e8f0;">
+                O‘yinni telefon yoki kompyuteringizga haqiqiy ilova qilib o‘rnatsangiz, brauzersiz to‘liq ekranda, tejamkor va yanada tez ishlaydi!
+              </p>
+              ${this.deferredPrompt ? `
+                <button class="action-btn" style="padding:14px;font-size:15px;background:linear-gradient(135deg, #10b981, #059669);" data-trigger-pwa-install>
+                  TELEFON / KOMPYUTERGA O‘RNATISH (INSTALL)
+                </button>
+              ` : `
+                <div style="background:rgba(225,29,72,0.12);border:1px solid var(--red);padding:12px;border-radius:10px;font-size:12px;color:#fecdd3;line-height:1.5;">
+                  <strong>Qo‘lda o‘rnatish:</strong><br/>
+                  • <b>Android / Chrome:</b> Brauzer tepasidagi <b>uch nuqta (⋮)</b> ni bosing va <b>"Ilovani o‘rnatish" (Установить приложение)</b> yoki <b>"Bosh ekranga qo‘shish"</b> ni tanlang.<br/>
+                  • <b>iPhone / Safari:</b> Pastdagi <b>"Ulashish" (Поделиться ⎋)</b> tugmasini bosib, <b>"Bosh ekranga qo‘shish" (На экран «Домой»)</b> ni bosing.
+                </div>
+              `}
+              <button class="action-btn secondary" data-close-modal>YOPISH</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     if (this.modal === 'exit') {
       return `
         <div class="modal-backdrop">
@@ -344,6 +391,25 @@ export class UIManager {
           this.render();
         }
       });
+    });
+
+    this.root.querySelector('[data-install-app]')?.addEventListener('click', () => {
+      this.engine.sound.playClick();
+      this.modal = 'install';
+      this.render();
+    });
+
+    this.root.querySelector('[data-trigger-pwa-install]')?.addEventListener('click', async () => {
+      if (this.deferredPrompt) {
+        this.deferredPrompt.prompt();
+        const { outcome } = await this.deferredPrompt.userChoice;
+        if (outcome === 'accepted') {
+          this.showToast('Ilova o‘rnatilmoqda...');
+        }
+        this.deferredPrompt = null;
+        this.modal = 'none';
+        this.render();
+      }
     });
 
     this.root.querySelectorAll('[data-close-modal]').forEach((b) =>

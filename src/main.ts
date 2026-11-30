@@ -37,6 +37,13 @@ function bootstrap(): void {
   ui = new UIManager(uiRoot, engine);
   ui.render();
 
+  // Register PWA service worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+
   loadingBar.style.width = '100%';
   loadingStatus.textContent = 'Tayyor!';
   setTimeout(() => {
