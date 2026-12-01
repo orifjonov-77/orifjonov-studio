@@ -210,6 +210,7 @@ body {
 }
 
 .selected-car-card {
+  margin-left: auto;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 16px;
