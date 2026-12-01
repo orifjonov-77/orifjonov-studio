@@ -1,5 +1,6 @@
 import { CAR_CATALOG, getCarById } from '../data/cars';
 import { GAME_MODES, MISSIONS } from '../data/missions';
+import { AccountManager } from '../systems/AccountManager';
 import { GameEngine } from '../systems/GameEngine';
 import { ModeHUDStatus } from '../systems/GameModes';
 import { StorageManager } from '../systems/StorageManager';
@@ -24,7 +25,7 @@ const COLOR_PRESETS = [
 export class UIManager {
   private root: HTMLElement;
   private engine: GameEngine;
-  private modal: 'none' | 'play' | 'cars' | 'missions' | 'settings' | 'exit' | 'pause' | 'install' = 'none';
+  private modal: 'none' | 'play' | 'cars' | 'missions' | 'settings' | 'exit' | 'pause' | 'install' | 'account' | 'multiplayer' = 'none';
   private carsFilter: 'all' | CarBrandGroup = 'all';
   private garageTab: 'cars' | 'paint' | 'tuning' | 'style' = 'cars';
   private deferredPrompt: any = null;
@@ -92,14 +93,21 @@ export class UIManager {
             <div class="brand-badge">O‘ZBEKISTON AVTO AFSONALARI</div>
             <h1 class="game-logo">UZBEKISTAN <span>DRIVE</span></h1>
           </div>
-          <div class="currency-pill">
-            <span>BALANS:</span>
-            <span class="cash">${this.formatMoney(this.engine.saveData.money)}</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+            <div class="currency-pill">
+              <span>BALANS:</span>
+              <span class="cash">${this.formatMoney(this.engine.saveData.money)}</span>
+            </div>
+            <button class="action-btn secondary" style="width:auto;padding:9px 14px;" data-open-account>
+              👤 ${AccountManager.getActiveEmail() || 'AKKAUNT (EMAIL)'}
+            </button>
+            <button class="action-btn secondary" style="width:auto;padding:9px 14px;border:1px solid #38bdf8;color:#38bdf8;" data-open-multiplayer>
+              🌐 ONLINE (${this.engine.multiplayer.isConnected ? this.engine.multiplayer.getPlayerCount() : 'OFF'})
+            </button>
+            <button class="action-btn" style="width:auto;padding:9px 16px;background:linear-gradient(135deg, #10b981, #059669);display:flex;align-items:center;gap:6px;" data-install-app>
+              <span>📱</span><span>YUKLAB OLISH</span>
+            </button>
           </div>
-          <button class="action-btn" style="width:auto;padding:9px 16px;background:linear-gradient(135deg, #10b981, #059669);display:flex;align-items:center;gap:6px;" data-install-app>
-            <span>📱</span><span>YUKLAB OLISH (ILOVA)</span>
-          </button>
-        </div>
 
         <div class="menu-body">
           <div class="menu-nav pointer-auto">
@@ -315,6 +323,64 @@ export class UIManager {
       `;
     }
 
+    if (this.modal === 'account') {
+      const email = AccountManager.getActiveEmail() || '';
+      const syncCode = AccountManager.exportSyncCode(this.engine.saveData);
+      return `
+        <div class="modal-backdrop">
+          <div class="modal-panel" style="width:min(520px,94vw);">
+            <div class="panel-header">
+              <h2>AKKAUNT VA SAQLASH (EMAIL)</h2>
+              <button class="close-btn" data-close-modal>✕</button>
+            </div>
+            <div class="panel-scroll" style="display:flex;flex-direction:column;gap:12px;">
+              <p style="margin:0;font-size:13px;color:var(--muted);">
+                Emailingiz bilan kirsangiz, sotib olgan mashinalaringiz va pullaringiz shu emailga biriktiriladi.
+              </p>
+              <input id="acc-email-input" class="field-input" type="email" placeholder="example@gmail.com" value="${email}" />
+              <button class="action-btn" id="btn-acc-login">EMAIL BILAN KIRISH / SAQLASH</button>
+              <hr style="border-color:var(--border);width:100%;margin:4px 0;"/>
+              <div style="font-size:12px;color:var(--muted);font-weight:700;">QURILMALARARO O‘TKAZISH (PC ↔ TELEFON):</div>
+              <input id="acc-sync-export" class="field-input" readonly value="${syncCode}" style="font-size:11px;color:#38bdf8;" />
+              <div style="display:flex;gap:8px;">
+                <input id="acc-sync-import" class="field-input" placeholder="Boshqa qurilma kodini kiriting..." />
+                <button class="action-btn secondary" style="width:auto;padding:0 16px;" id="btn-acc-import">YUKLASH</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (this.modal === 'multiplayer') {
+      return `
+        <div class="modal-backdrop">
+          <div class="modal-panel" style="width:min(520px,94vw);">
+            <div class="panel-header">
+              <h2>ONLINE MULTIPLAYER (DO‘STLAR BILAN)</h2>
+              <button class="close-btn" data-close-modal>✕</button>
+            </div>
+            <div class="panel-scroll" style="display:flex;flex-direction:column;gap:12px;">
+              <p style="margin:0;font-size:13px;color:var(--muted);">
+                Xona kodini yarating yoki do‘stingizning kodini kiriting — birga Toshkentda yuring va poyga o‘ynang!
+              </p>
+              <input id="mp-room-code" class="field-input" placeholder="Xona kodi (masalan: TOSHKENT77)" value="${this.engine.multiplayer.roomCode || 'TOSHKENT77'}" />
+              <div style="display:flex;gap:10px;">
+                <button class="action-btn" id="btn-mp-host">XONA OCHISH (HOST)</button>
+                <button class="action-btn secondary" id="btn-mp-join">XONAGA QO‘SHILISH (JOIN)</button>
+              </div>
+              ${this.engine.multiplayer.isConnected ? `
+                <div style="padding:10px;border-radius:10px;background:rgba(16,185,129,0.15);border:1px solid var(--green);font-size:13px;">
+                  ✅ Ulangan! Xona: <b>${this.engine.multiplayer.roomCode}</b> • O‘yinchilar: <b>${this.engine.multiplayer.getPlayerCount()}</b>
+                </div>
+                <button class="action-btn secondary" style="background:#7f1d1d;" id="btn-mp-leave">XONADAN CHIQISH</button>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     if (this.modal === 'install') {
       return `
         <div class="modal-backdrop">
@@ -391,6 +457,71 @@ export class UIManager {
           this.render();
         }
       });
+    });
+
+    this.root.querySelector('[data-open-account]')?.addEventListener('click', () => {
+      this.engine.sound.playClick();
+      this.modal = 'account';
+      this.render();
+    });
+
+    this.root.querySelector('[data-open-multiplayer]')?.addEventListener('click', () => {
+      this.engine.sound.playClick();
+      this.modal = 'multiplayer';
+      this.render();
+    });
+
+    this.root.querySelector('#btn-acc-login')?.addEventListener('click', () => {
+      const inp = document.getElementById('acc-email-input') as HTMLInputElement;
+      const email = inp?.value.trim();
+      if (!email || !email.includes('@')) {
+        this.showToast('To‘g‘ri email kiriting!');
+        return;
+      }
+      this.engine.saveData = AccountManager.loginWithEmail(email);
+      StorageManager.save(this.engine.saveData);
+      this.engine.applySettings();
+      this.engine.refreshGarageCar();
+      this.showToast(`Xush kelibsiz, ${email}!`);
+      this.modal = 'none';
+      this.render();
+    });
+
+    this.root.querySelector('#btn-acc-import')?.addEventListener('click', () => {
+      const inp = document.getElementById('acc-sync-import') as HTMLInputElement;
+      const imported = AccountManager.importSyncCode(inp?.value || '', this.engine.saveData);
+      if (!imported) {
+        this.showToast('Kod noto‘g‘ri!');
+        return;
+      }
+      this.engine.saveData = imported;
+      StorageManager.save(this.engine.saveData);
+      this.engine.refreshGarageCar();
+      this.showToast('Ma’lumotlar muvaffaqiyatli yuklandi!');
+      this.modal = 'none';
+      this.render();
+    });
+
+    this.root.querySelector('#btn-mp-host')?.addEventListener('click', () => {
+      const code = (document.getElementById('mp-room-code') as HTMLInputElement)?.value || 'TOSHKENT77';
+      this.engine.multiplayer.hostRoom(code, (msg) => {
+        this.showToast(msg);
+        if (this.modal === 'multiplayer') this.render();
+      });
+    });
+
+    this.root.querySelector('#btn-mp-join')?.addEventListener('click', () => {
+      const code = (document.getElementById('mp-room-code') as HTMLInputElement)?.value || 'TOSHKENT77';
+      this.engine.multiplayer.joinRoom(code, (msg) => {
+        this.showToast(msg);
+        if (this.modal === 'multiplayer') this.render();
+      });
+    });
+
+    this.root.querySelector('#btn-mp-leave')?.addEventListener('click', () => {
+      this.engine.multiplayer.disconnect();
+      this.showToast('Online xonadan chiqdingiz');
+      this.render();
     });
 
     this.root.querySelector('[data-install-app]')?.addEventListener('click', () => {
@@ -829,7 +960,10 @@ export class UIManager {
           </div>
 
           <div class="hud-actions">
+            <div class="hud-box" style="padding:7px 12px;font-weight:800;color:#ef4444;display:none;" id="hud-wanted">★★★</div>
+            <div class="hud-box" style="padding:7px 12px;font-weight:800;color:#38bdf8;display:none;" id="hud-online">🌐 1</div>
             <div class="hud-box" style="padding:7px 12px;font-weight:800;color:var(--green);" id="hud-money">${this.formatMoney(this.engine.saveData.money)}</div>
+            <button class="hud-icon-btn" id="btn-foot">🚶 TUSHISH (F)</button>
             <button class="hud-icon-btn" id="btn-cam">📷 KAMERA (C)</button>
             <button class="hud-icon-btn" id="btn-lights">💡 FARA (L)</button>
             <button class="hud-icon-btn" id="btn-horn">📢 SIGNAL (H)</button>
@@ -915,6 +1049,7 @@ export class UIManager {
     };
 
     document.getElementById('btn-cam')?.addEventListener('click', () => this.engine.cycleCamera());
+    document.getElementById('btn-foot')?.addEventListener('click', () => this.engine.triggerZoneAction());
     document.getElementById('btn-lights')?.addEventListener('click', () => this.engine.toggleHeadlights());
     document.getElementById('btn-horn')?.addEventListener('click', () => this.engine.sound.playHorn());
     document.getElementById('btn-reset')?.addEventListener('click', () => this.engine.resetCar());
@@ -987,7 +1122,10 @@ export class UIManager {
   updateHUD(
     telemetry: VehicleTelemetry,
     modeStatus: ModeHUDStatus,
-    nearbyZone: { type: 'gas' | 'repair'; name: string } | null
+    nearbyZone: { type: 'gas' | 'repair' | 'car' | 'building' | 'exit'; name: string } | null,
+    wantedLevel = 0,
+    isOnFoot = false,
+    multiplayerCount = 0
   ): void {
     if (!this.hudRefs.speed) return;
     this.hudRefs.speed.textContent = String(Math.round(telemetry.speedKmh));
@@ -996,6 +1134,21 @@ export class UIManager {
     this.hudRefs.fuel!.textContent = `${Math.round(telemetry.fuel)}%`;
     this.hudRefs.health!.textContent = `${Math.round(telemetry.health)}%`;
     this.hudRefs.money!.textContent = this.formatMoney(this.engine.saveData.money);
+
+    const wantedEl = document.getElementById('hud-wanted');
+    if (wantedEl) {
+      wantedEl.style.display = wantedLevel > 0 ? 'block' : 'none';
+      wantedEl.textContent = '🚔 ' + '★'.repeat(wantedLevel);
+    }
+    const onlineEl = document.getElementById('hud-online');
+    if (onlineEl) {
+      onlineEl.style.display = multiplayerCount > 0 ? 'block' : 'none';
+      onlineEl.textContent = `🌐 ${multiplayerCount}`;
+    }
+    const footBtn = document.getElementById('btn-foot');
+    if (footBtn) {
+      footBtn.textContent = isOnFoot ? '🚗 MINISH (F)' : '🚶 TUSHISH (F)';
+    }
 
     this.hudRefs.modeTitle!.textContent = modeStatus.modeTitle;
     this.hudRefs.modePrimaryLabel!.textContent = modeStatus.primaryLabel;
@@ -1015,7 +1168,11 @@ export class UIManager {
       this.hudRefs.zonePrompt!.textContent =
         nearbyZone.type === 'gas'
           ? `[F] ${nearbyZone.name} — BAKNI TO‘LDIRISH`
-          : `[F] ${nearbyZone.name} — TA’MIRLASH / GARAJ`;
+          : nearbyZone.type === 'repair'
+          ? `[F] ${nearbyZone.name} — TA’MIRLASH / GARAJ`
+          : nearbyZone.type === 'building'
+          ? `[F] ${nearbyZone.name} — BINOGA KIRISH`
+          : `[F] ${nearbyZone.name} — MASHINAGA MINISH`;
     } else {
       this.hudRefs.zonePrompt!.style.display = 'none';
     }

@@ -1,5 +1,6 @@
 import { CAR_CATALOG, createDefaultCustomization, getCarById } from '../data/cars';
 import { CarCustomization, GameSettings, PlayerSaveData } from '../types/game';
+import { AccountManager } from './AccountManager';
 
 const STORAGE_KEY = 'uzbekistan_drive_save_v1';
 
@@ -71,6 +72,7 @@ export class StorageManager {
   static save(data: PlayerSaveData): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      AccountManager.saveForEmail(AccountManager.getActiveEmail(), data);
     } catch {
       // Ignore storage quota errors
     }

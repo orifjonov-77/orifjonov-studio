@@ -9,13 +9,19 @@ import { BoxCollider, InputState, VehiclePhysics } from '../physics/VehiclePhysi
 import { CameraMode, GameModeId, PlayerSaveData, VehicleTelemetry } from '../types/game';
 import { GameModesManager, ModeHUDStatus } from './GameModes';
 import { GarageController } from './GarageController';
+import { LifeAndPoliceSystem } from './LifeAndPoliceSystem';
+import { MultiplayerManager } from './MultiplayerManager';
 import { StorageManager } from './StorageManager';
+import { AccountManager } from './AccountManager';
 
 export interface EngineCallbacks {
   onHudUpdate: (
     telemetry: VehicleTelemetry,
     modeStatus: ModeHUDStatus,
-    nearbyZone: { type: 'gas' | 'repair'; name: string } | null
+    nearbyZone: { type: 'gas' | 'repair' | 'car' | 'building' | 'exit'; name: string } | null,
+    wantedLevel: number,
+    isOnFoot: boolean,
+    multiplayerCount: number
   ) => void;
   onToast: (msg: string) => void;
   onSaveChanged: () => void;
@@ -35,11 +41,17 @@ export class GameEngine {
   public modes: GameModesManager;
   public garage: GarageController;
   public sound: SoundEngine;
+  public life: LifeAndPoliceSystem;
+  public multiplayer: MultiplayerManager;
 
   public saveData: PlayerSaveData;
   public activeScreen: 'menu' | 'garage' | 'driving' = 'menu';
   public currentMode: GameModeId = 'free_drive';
   public paused = false;
+  public isOnFoot = false;
+  public onFootPos = new THREE.Vector3(0, 0, 0);
+  public onFootHeading = 0;
+  private onFootWalkPhase = 0;
 
   private playerRig: BuiltCarRig | null = null;
   private physics: VehiclePhysics | null = null;
@@ -56,7 +68,7 @@ export class GameEngine {
   private elapsedTime = 0;
   private lastTime = performance.now();
   private callbacks: EngineCallbacks;
-  private nearbyZone: { type: 'gas' | 'repair'; name: string } | null = null;
+  private nearbyZone: { type: 'gas' | 'repair' | 'car' | 'building' | 'exit'; name: string } | null = null;
 
   constructor(container: HTMLElement, saveData: PlayerSaveData, callbacks: EngineCallbacks) {
     this.saveData = saveData;
@@ -80,6 +92,8 @@ export class GameEngine {
     this.traffic = new TrafficSystem(this.worldScene);
     this.modes = new GameModesManager(this.worldScene);
     this.garage = new GarageController(this.renderer.domElement);
+    this.life = new LifeAndPoliceSystem(this.worldScene);
+    this.multiplayer = new MultiplayerManager(this.worldScene);
 
     this.applySettings();
     this.refreshGarageCar();
@@ -160,6 +174,9 @@ export class GameEngine {
       this.traffic.clear();
     }
 
+    this.isOnFoot = false;
+    this.life.playerAvatar.group.visible = false;
+    this.life.clearPolice();
     this.modes.startMode(mode);
   }
 
@@ -185,16 +202,79 @@ export class GameEngine {
   }
 
   triggerZoneAction(): void {
-    if (!this.physics || !this.nearbyZone) return;
-    if (this.nearbyZone.type === 'gas') {
+    if (!this.physics) return;
+
+    if (this.nearbyZone?.type === 'gas') {
       this.physics.fuel = 100;
       this.sound.playSuccess();
       this.callbacks.onToast('Bak to‘liq to‘ldirildi (100%)!');
-    } else if (this.nearbyZone.type === 'repair') {
+      return;
+    }
+    if (this.nearbyZone?.type === 'repair') {
       this.physics.health = 100;
       this.sound.playSuccess();
       this.callbacks.onToast('Avtomobil ta’mirlandi! Garajga o‘tilmoqda...');
       this.callbacks.onOpenGarageFromWorld();
+      return;
+    }
+    if (this.nearbyZone?.type === 'building') {
+      const b = this.life.buildings.find((x) => x.name === this.nearbyZone?.name);
+      if (b) {
+        this.physics.health = 100;
+        this.saveData.money += b.reward;
+        StorageManager.save(this.saveData);
+        this.callbacks.onSaveChanged();
+        this.sound.playSuccess();
+        this.callbacks.onToast(`🏢 ${b.name}: ${b.description} (+$${b.reward})`);
+      }
+      return;
+    }
+
+    // Enter / Exit Vehicle
+    if (!this.isOnFoot) {
+      // Exit car
+      if (this.physics.getSpeedKmh() > 15) {
+        this.callbacks.onToast('Mashinadan tushish uchun tezlikni pasaytiring!');
+        return;
+      }
+      this.isOnFoot = true;
+      const right = this.physics.getRightVector();
+      this.onFootPos.copy(this.physics.position).addScaledVector(right, -1.6);
+      this.onFootHeading = this.physics.heading;
+      this.life.playerAvatar.group.position.copy(this.onFootPos);
+      this.life.playerAvatar.group.rotation.y = this.onFootHeading;
+      this.life.playerAvatar.group.visible = true;
+      this.sound.setDrivingActive(false);
+      this.callbacks.onToast('Piyoda rejimi — boshqa mashinaga yoki binoga kiring (F)');
+    } else {
+      // Check if near a parked car
+      for (const pc of this.life.parkedCars) {
+        if (Math.hypot(this.onFootPos.x - pc.x, this.onFootPos.z - pc.z) < 4.5) {
+          this.isOnFoot = false;
+          this.life.playerAvatar.group.visible = false;
+          this.saveData.selectedCarId = pc.carId;
+          StorageManager.save(this.saveData);
+          this.sound.setDrivingActive(true);
+          // Rebuild player rig with new car at parked spot
+          if (this.playerRig) this.worldScene.remove(this.playerRig.root);
+          const spec = getCarById(pc.carId);
+          const custom = this.saveData.customizations[pc.carId];
+          this.playerRig = CarBuilder.build(spec, custom, { addSpotLights: true, highDetail: true });
+          this.worldScene.add(this.playerRig.root);
+          this.physics = new VehiclePhysics(spec, custom, this.playerRig);
+          this.physics.reset(pc.x, pc.z, pc.heading);
+          this.callbacks.onToast(`🚗 ${pc.name} ga o‘tirdingiz!`);
+          return;
+        }
+      }
+
+      // Check if near own car
+      if (Math.hypot(this.onFootPos.x - this.physics.position.x, this.onFootPos.z - this.physics.position.z) < 4.5) {
+        this.isOnFoot = false;
+        this.life.playerAvatar.group.visible = false;
+        this.sound.setDrivingActive(true);
+        this.callbacks.onToast('Mashinaga o‘tirdingiz!');
+      }
     }
   }
 
@@ -316,17 +396,49 @@ export class GameEngine {
         ];
 
         const prevDistM = this.physics.totalDistanceM;
-        const telemetry = this.physics.update(
-          dt,
-          input,
-          this.saveData.settings.steeringSensitivity,
-          this.env.isRaining(),
-          allColliders,
-          (intensity) => {
-            this.sound.playCollision(intensity);
-            this.camShake = Math.min(0.45, intensity * 0.4);
+        let telemetry: VehicleTelemetry;
+        if (this.isOnFoot) {
+          // On-foot walking movement
+          const walkSpeed = 6.5;
+          this.onFootHeading += input.steer * 2.8 * dt;
+          const move = (input.throttle - input.brake) * walkSpeed * dt;
+          this.onFootPos.x += Math.sin(this.onFootHeading) * move;
+          this.onFootPos.z += Math.cos(this.onFootHeading) * move;
+          this.life.playerAvatar.group.position.copy(this.onFootPos);
+          this.life.playerAvatar.group.rotation.y = this.onFootHeading;
+          if (Math.abs(move) > 0.01) {
+            this.onFootWalkPhase += dt * 10;
+            this.life.playerAvatar.leftLeg.rotation.x = Math.sin(this.onFootWalkPhase) * 0.5;
+            this.life.playerAvatar.rightLeg.rotation.x = -Math.sin(this.onFootWalkPhase) * 0.5;
           }
-        );
+          telemetry = {
+            speedKmh: Math.abs(input.throttle - input.brake) * 6,
+            rpm: 0,
+            maxRpm: 7200,
+            gear: 'P',
+            throttle: 0,
+            brake: 0,
+            steering: 0,
+            handbrake: false,
+            isDrifting: false,
+            driftAngleDeg: 0,
+            fuel: this.physics.fuel,
+            health: this.physics.health,
+            headlightsOn: false,
+          };
+        } else {
+          telemetry = this.physics.update(
+            dt,
+            input,
+            this.saveData.settings.steeringSensitivity,
+            this.env.isRaining(),
+            allColliders,
+            (intensity) => {
+              this.sound.playCollision(intensity);
+              this.camShake = Math.min(0.45, intensity * 0.4);
+            }
+          );
+        }
 
         const deltaKm = (this.physics.totalDistanceM - prevDistM) / 1000;
         this.saveData.totalDistanceKm += deltaKm;
@@ -407,30 +519,121 @@ export class GameEngine {
           },
         });
 
-        // Interactive zones (Gas stations / Avtoservis)
+        // Interactive zones (Gas stations / Avtoservis / Buildings / Parked Cars)
+        const activeX = this.isOnFoot ? this.onFootPos.x : this.physics.position.x;
+        const activeZ = this.isOnFoot ? this.onFootPos.z : this.physics.position.z;
         this.nearbyZone = null;
         for (const z of this.worldData.zones) {
-          const d = Math.hypot(this.physics.position.x - z.x, this.physics.position.z - z.z);
-          if (d < z.radius) {
+          if (Math.hypot(activeX - z.x, activeZ - z.z) < z.radius) {
             this.nearbyZone = { type: z.type, name: z.name };
             break;
           }
         }
+        if (!this.nearbyZone) {
+          for (const b of this.life.buildings) {
+            if (Math.hypot(activeX - b.x, activeZ - b.z) < 7) {
+              this.nearbyZone = { type: 'building', name: b.name };
+              break;
+            }
+          }
+        }
+        if (!this.nearbyZone && this.isOnFoot) {
+          for (const pc of this.life.parkedCars) {
+            if (Math.hypot(activeX - pc.x, activeZ - pc.z) < 4.5) {
+              this.nearbyZone = { type: 'car', name: pc.name };
+              break;
+            }
+          }
+        }
 
-        // Audio
-        const spec = getCarById(this.saveData.selectedCarId);
-        this.sound.updateDriveAudio(
-          telemetry.rpm,
-          telemetry.maxRpm,
-          telemetry.throttle,
+        // Life, Pedestrians, 6 Speed Radars, Red Light Fines & Police Chase
+        this.life.update(
+          dt,
+          this.elapsedTime,
+          activeX,
+          activeZ,
           telemetry.speedKmh,
-          this.physics.getSlipAmount(),
-          spec.enginePitch,
-          this.env.isRaining()
+          this.isOnFoot,
+          this.worldData,
+          {
+            onFine: (amount, reason) => {
+              this.saveData.money = Math.max(0, this.saveData.money - amount);
+              StorageManager.save(this.saveData);
+              this.callbacks.onSaveChanged();
+              this.sound.playCollision(0.4);
+              this.callbacks.onToast(reason);
+            },
+            onPlayerDamage: (dmg) => {
+              if (!this.physics) return;
+              this.physics.health = Math.max(0, this.physics.health - dmg);
+              this.sound.playCollision(0.7);
+              this.camShake = 0.35;
+              if (this.physics.health <= 0) {
+                this.saveData.money = Math.max(0, this.saveData.money - 500);
+                StorageManager.save(this.saveData);
+                this.callbacks.onSaveChanged();
+                this.life.clearPolice();
+                this.isOnFoot = false;
+                this.life.playerAvatar.group.visible = false;
+                this.sound.setDrivingActive(true);
+                this.physics.health = 100;
+                const sp = this.modes.getSpawnPoint(this.currentMode);
+                this.physics.reset(sp.x, sp.z, sp.heading);
+                this.callbacks.onToast('🚔 MELITSIYA QO‘LGA OLDI / O‘LDIRILDI! Jarima: -$500');
+              }
+            },
+            onPoliceTriggered: () => {
+              this.callbacks.onToast('🚨 DIQQAT! Odam urdingiz — MELITSIYA QUYMOQDA!');
+            },
+          }
         );
 
-        this.updateCamera(dt, telemetry);
-        this.callbacks.onHudUpdate(telemetry, modeStatus, this.nearbyZone);
+        // Multiplayer Sync
+        const spec = getCarById(this.saveData.selectedCarId);
+        const custom = this.saveData.customizations[spec.id];
+        const myName = AccountManager.getActiveEmail() || 'Haydovchi';
+        this.multiplayer.update(
+          dt,
+          myName,
+          spec.id,
+          custom.color,
+          activeX,
+          activeZ,
+          this.isOnFoot ? this.onFootHeading : this.physics.heading,
+          telemetry.speedKmh
+        );
+
+        // Audio
+        if (!this.isOnFoot) {
+          this.sound.updateDriveAudio(
+            telemetry.rpm,
+            telemetry.maxRpm,
+            telemetry.throttle,
+            telemetry.speedKmh,
+            this.physics.getSlipAmount(),
+            spec.enginePitch,
+            this.env.isRaining()
+          );
+        }
+
+        if (this.isOnFoot) {
+          const back = new THREE.Vector3(-Math.sin(this.onFootHeading), 0, -Math.cos(this.onFootHeading));
+          const desired = this.onFootPos.clone().addScaledVector(back, 4.2).add(new THREE.Vector3(0, 2.2, 0));
+          this.camPosSmooth.lerp(desired, Math.min(1, 8 * dt));
+          this.worldCamera.position.copy(this.camPosSmooth);
+          this.worldCamera.lookAt(this.onFootPos.x, 1.3, this.onFootPos.z);
+        } else {
+          this.updateCamera(dt, telemetry);
+        }
+
+        this.callbacks.onHudUpdate(
+          telemetry,
+          modeStatus,
+          this.nearbyZone,
+          this.life.wantedLevel,
+          this.isOnFoot,
+          this.multiplayer.getPlayerCount()
+        );
       }
 
       this.renderer.render(this.worldScene, this.worldCamera);

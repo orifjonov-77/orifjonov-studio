@@ -16,8 +16,8 @@ function bootstrap(): void {
 
   let ui: UIManager;
   const engine = new GameEngine(webglContainer, saveData, {
-    onHudUpdate: (telemetry, modeStatus, nearbyZone) => {
-      ui?.updateHUD(telemetry, modeStatus, nearbyZone);
+    onHudUpdate: (telemetry, modeStatus, nearbyZone, wantedLevel, isOnFoot, multiplayerCount) => {
+      ui?.updateHUD(telemetry, modeStatus, nearbyZone, wantedLevel, isOnFoot, multiplayerCount);
     },
     onToast: (msg) => {
       ui?.showToast(msg);
