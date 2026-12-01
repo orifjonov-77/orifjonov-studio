@@ -137,6 +137,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .currency-pill {
@@ -163,6 +164,7 @@ body {
   gap: 24px;
   flex: 1;
   padding: 20px 0;
+  width: 100%;
 }
 
 .menu-nav {
